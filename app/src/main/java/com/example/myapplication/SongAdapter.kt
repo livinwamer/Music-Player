@@ -51,21 +51,23 @@ class SongAdapter(
 
             // Highlight currently playing song
             val context = binding.root.context
+            val typedValue = android.util.TypedValue()
+            
             if (isPlaying) {
-                binding.root.setCardBackgroundColor(
-                    ContextCompat.getColor(context, R.color.playing_highlight)
-                )
-                binding.tvSongTitle.setTextColor(
-                    ContextCompat.getColor(context, R.color.primary)
-                )
+                context.theme.resolveAttribute(com.google.android.material.R.attr.colorPrimaryContainer, typedValue, true)
+                binding.root.setCardBackgroundColor(typedValue.data)
+                
+                context.theme.resolveAttribute(androidx.appcompat.R.attr.colorPrimary, typedValue, true)
+                binding.tvSongTitle.setTextColor(typedValue.data)
+                
                 binding.ivPlayingIndicator.visibility = android.view.View.VISIBLE
             } else {
-                binding.root.setCardBackgroundColor(
-                    ContextCompat.getColor(context, R.color.card_background)
-                )
-                binding.tvSongTitle.setTextColor(
-                    ContextCompat.getColor(context, R.color.onSurface)
-                )
+                context.theme.resolveAttribute(com.google.android.material.R.attr.colorSurfaceVariant, typedValue, true)
+                binding.root.setCardBackgroundColor(typedValue.data)
+                
+                context.theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurface, typedValue, true)
+                binding.tvSongTitle.setTextColor(typedValue.data)
+
                 binding.ivPlayingIndicator.visibility = android.view.View.GONE
             }
 

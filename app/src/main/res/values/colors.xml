@@ -34,4 +34,12 @@
     <color name="text_secondary">#49454F</color>
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
+
+    <!-- AMOLED Dark Palette -->
+    <color name="amoled_background">#000000</color>
+    <color name="amoled_surface">#121212</color>
+    <color name="amoled_onSurface">#E1E1E1</color>
+    <color name="amoled_primary">#BB86FC</color>
+    <color name="amoled_onPrimary">#000000</color>
+    <color name="amoled_secondary">#03DAC6</color>
 </resources>

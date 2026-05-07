@@ -17,4 +17,23 @@
     <style name="RoundedImageView" parent="">
         <item name="cornerSize">28dp</item>
     </style>
+
+    <style name="Theme.MusicPlayer.Amoled" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/amoled_primary</item>
+        <item name="colorOnPrimary">@color/amoled_onPrimary</item>
+        <item name="colorSecondary">@color/amoled_secondary</item>
+        <item name="android:windowBackground">@color/amoled_background</item>
+        <item name="android:statusBarColor">@color/amoled_background</item>
+        <item name="android:navigationBarColor">@color/amoled_background</item>
+        <!-- Use pure black for surface to prevent AppBarLayout from changing color on scroll -->
+        <item name="colorSurface">@color/amoled_background</item>
+        <item name="colorOnSurface">@color/amoled_onSurface</item>
+        <item name="colorSurfaceVariant">@color/amoled_background</item>
+        <item name="colorOnSurfaceVariant">@color/amoled_onSurface</item>
+        <item name="colorPrimaryContainer">@color/amoled_surface</item>
+        <item name="colorOnPrimaryContainer">@color/amoled_primary</item>
+        <item name="elevationOverlayEnabled">false</item>
+        <!-- Disable automatic color lift on scroll for AppBarLayout -->
+        <item name="colorPrimarySurface">@color/amoled_background</item>
+    </style>
 </resources>

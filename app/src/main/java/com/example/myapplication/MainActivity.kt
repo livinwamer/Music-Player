@@ -55,13 +55,25 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         }
     }
 
+    private var currentThemeMode: Int = -1
+
     override fun onCreate(savedInstanceState: Bundle?) {
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val isWhiteMode = sharedPreferences.getBoolean("white_mode", false)
-        if (isWhiteMode) {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
-        } else {
-            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        currentThemeMode = sharedPreferences.getInt("theme_mode", 1) // Default to Dark
+        
+        when (currentThemeMode) {
+            0 -> {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+                setTheme(R.style.Theme_MusicPlayer)
+            }
+            1 -> {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+                setTheme(R.style.Theme_MusicPlayer)
+            }
+            2 -> {
+                AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+                setTheme(R.style.Theme_MusicPlayer_Amoled)
+            }
         }
 
         enableEdgeToEdge()
@@ -75,6 +87,15 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         setupBackNavigation()
         checkPermissions()
         bindMusicService()
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        if (themeMode != currentThemeMode) {
+            recreate()
+        }
     }
 
     private fun setupBackNavigation() {
@@ -428,7 +449,11 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         
         binding.btnRepeat.setImageResource(icon)
         binding.btnRepeat.alpha = alpha
-        binding.btnRepeat.imageTintList = ContextCompat.getColorStateList(this, R.color.onSurfaceVariant)
+        
+        // Use theme attribute for tinting
+        val typedValue = android.util.TypedValue()
+        theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true)
+        binding.btnRepeat.imageTintList = android.content.res.ColorStateList.valueOf(typedValue.data)
     }
 
     private fun formatDuration(ms: Long): String {
