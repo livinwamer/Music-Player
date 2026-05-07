@@ -1,37 +1,37 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Material 3 Dark Purple Palette -->
-    <color name="primary">#D0BCFF</color>
-    <color name="onPrimary">#381E72</color>
-    <color name="primaryContainer">#4F378B</color>
-    <color name="onPrimaryContainer">#EADDFF</color>
+    <!-- Material 3 Light Purple Palette -->
+    <color name="primary">#6750A4</color>
+    <color name="onPrimary">#FFFFFF</color>
+    <color name="primaryContainer">#EADDFF</color>
+    <color name="onPrimaryContainer">#21005D</color>
 
-    <color name="secondary">#CCC2DC</color>
-    <color name="onSecondary">#332D41</color>
-    <color name="secondaryContainer">#4A4458</color>
-    <color name="onSecondaryContainer">#E8DEF8</color>
+    <color name="secondary">#625B71</color>
+    <color name="onSecondary">#FFFFFF</color>
+    <color name="secondaryContainer">#E8DEF8</color>
+    <color name="onSecondaryContainer">#1D192B</color>
 
-    <color name="tertiary">#EFB8C8</color>
-    <color name="onTertiary">#492532</color>
+    <color name="tertiary">#7D5260</color>
+    <color name="onTertiary">#FFFFFF</color>
 
-    <color name="background">#1C1B1F</color>
-    <color name="onBackground">#E6E1E5</color>
-    <color name="surface">#1C1B1F</color>
-    <color name="onSurface">#E6E1E5</color>
-    <color name="surfaceVariant">#49454F</color>
-    <color name="onSurfaceVariant">#CAC4D0</color>
+    <color name="background">#FFFBFE</color>
+    <color name="onBackground">#1C1B1F</color>
+    <color name="surface">#FFFBFE</color>
+    <color name="onSurface">#1C1B1F</color>
+    <color name="surfaceVariant">#E7E0EC</color>
+    <color name="onSurfaceVariant">#49454F</color>
 
     <!-- App Specific Colors -->
-    <color name="player_background">#141218</color>
-    <color name="card_background">#2B2930</color>
-    <color name="playing_highlight">#381E72</color>
+    <color name="player_background">#F3EDF7</color>
+    <color name="card_background">#FFFFFF</color>
+    <color name="playing_highlight">#EADDFF</color>
 
     <!-- Legacy compatibility -->
-    <color name="colorPrimary">#D0BCFF</color>
-    <color name="colorPrimaryDark">#1C1B1F</color>
-    <color name="colorAccent">#EFB8C8</color>
-    <color name="text_primary">#E6E1E5</color>
-    <color name="text_secondary">#CAC4D0</color>
+    <color name="colorPrimary">#6750A4</color>
+    <color name="colorPrimaryDark">#FFFFFF</color>
+    <color name="colorAccent">#7D5260</color>
+    <color name="text_primary">#1C1B1F</color>
+    <color name="text_secondary">#49454F</color>
     <color name="black">#000000</color>
     <color name="white">#FFFFFF</color>
 </resources>

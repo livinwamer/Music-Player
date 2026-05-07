@@ -2,6 +2,7 @@ package com.example.myapplication
 
 import android.Manifest
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
@@ -15,6 +16,7 @@ import android.widget.SeekBar
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
@@ -54,6 +56,14 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val isWhiteMode = sharedPreferences.getBoolean("white_mode", false)
+        if (isWhiteMode) {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_NO)
+        } else {
+            AppCompatDelegate.setDefaultNightMode(AppCompatDelegate.MODE_NIGHT_YES)
+        }
+
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         binding = ActivityMainBinding.inflate(layoutInflater)
@@ -196,6 +206,9 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         // RecyclerView
         songAdapter = SongAdapter { song, position ->
             musicService?.playSong(position)
+            if (binding.fullPlayer.visibility != View.VISIBLE) {
+                togglePlayerExpansion()
+            }
         }
         binding.recyclerView.apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
@@ -272,6 +285,21 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
             }
         }
         songAdapter.submitList(filteredList)
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu?): Boolean {
+        menuInflater.inflate(R.menu.main_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        return when (item.itemId) {
+            R.id.action_settings -> {
+                startActivity(Intent(this, SettingsActivity::class.java))
+                true
+            }
+            else -> super.onOptionsItemSelected(item)
+        }
     }
 
     private fun togglePlayerExpansion() {
