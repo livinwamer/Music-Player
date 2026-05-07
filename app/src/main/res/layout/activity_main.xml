@@ -205,6 +205,19 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="@id/btnCollapse" />
 
+        <ImageButton
+            android:id="@+id/btnSleepTimer"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_marginEnd="16dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:src="@drawable/ic_timer"
+            app:tint="?attr/colorOnSurface"
+            app:layout_constraintBottom_toBottomOf="@id/btnCollapse"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintTop_toTopOf="@id/btnCollapse"
+            android:contentDescription="Sleep Timer" />
+
         <com.google.android.material.imageview.ShapeableImageView
             android:id="@+id/ivAlbumArtFull"
             android:layout_width="0dp"

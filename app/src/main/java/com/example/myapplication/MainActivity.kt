@@ -290,10 +290,40 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
             togglePlayerExpansion()
         }
 
+        binding.btnSleepTimer.setOnClickListener {
+            showSleepTimerDialog()
+        }
+
         // Search functionality
         binding.etSearch.addTextChangedListener { text ->
             filterSongs(text.toString())
         }
+    }
+
+    private fun showSleepTimerDialog() {
+        val options = arrayOf("Off", "15 Minutes", "30 Minutes", "45 Minutes", "60 Minutes")
+        val durations = longArrayOf(0, 15 * 60 * 1000L, 30 * 60 * 1000L, 45 * 60 * 1000L, 60 * 60 * 1000L)
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("Sleep Timer")
+            .setIcon(R.drawable.ic_timer)
+            .setItems(options) { dialog, which ->
+                val duration = durations[which]
+                
+                // Send intent to service
+                val intent = Intent(this, MusicService::class.java).apply {
+                    action = MusicService.ACTION_SET_SLEEP_TIMER
+                    putExtra(MusicService.EXTRA_TIMER_DURATION, duration)
+                }
+                startService(intent)
+
+                val message = if (which == 0) "Sleep timer turned off" else "Sleep timer set for ${options[which]}"
+                
+                // Better UI feedback with a Snackbar instead of Toast if possible, but keeping Toast for consistency
+                android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+            .show()
     }
 
     private fun filterSongs(query: String) {

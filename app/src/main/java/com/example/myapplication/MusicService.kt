@@ -36,6 +36,8 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         const val ACTION_NEXT = "ACTION_NEXT"
         const val ACTION_PREVIOUS = "ACTION_PREVIOUS"
         const val ACTION_STOP = "ACTION_STOP"
+        const val ACTION_SET_SLEEP_TIMER = "ACTION_SET_SLEEP_TIMER"
+        const val EXTRA_TIMER_DURATION = "EXTRA_TIMER_DURATION"
     }
 
     interface MusicCallback {
@@ -54,6 +56,9 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     private val handler = Handler(Looper.getMainLooper())
     private var shuffledIndices: MutableList<Int> = mutableListOf()
     
+    private var sleepTimerHandler: Handler? = null
+    private var sleepTimerRunnable: Runnable? = null
+
     private lateinit var audioManager: AudioManager
     private var focusRequest: AudioFocusRequest? = null
     
@@ -118,6 +123,10 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
             ACTION_STOP -> {
                 stopPlayback()
                 stopSelf()
+            }
+            ACTION_SET_SLEEP_TIMER -> {
+                val durationMs = intent.getLongExtra(EXTRA_TIMER_DURATION, 0L)
+                setSleepTimer(durationMs)
             }
         }
         return START_STICKY
@@ -229,6 +238,28 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     fun getCurrentPosition(): Int = mediaPlayer?.currentPosition ?: 0
 
     fun getCurrentSong(): Song? = songs.getOrNull(currentIndex)
+
+    private fun setSleepTimer(durationMs: Long) {
+        // Clear existing timer
+        sleepTimerRunnable?.let { sleepTimerHandler?.removeCallbacks(it) }
+        sleepTimerHandler = null
+        sleepTimerRunnable = null
+
+        if (durationMs > 0) {
+            sleepTimerHandler = Handler(Looper.getMainLooper())
+            sleepTimerRunnable = Runnable {
+                stopPlayback()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
+                stopSelf()
+            }
+            sleepTimerHandler?.postDelayed(sleepTimerRunnable!!, durationMs)
+        }
+    }
 
     private fun getNextIndex(): Int {
         return when {
