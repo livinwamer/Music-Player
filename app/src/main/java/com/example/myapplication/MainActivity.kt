@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -24,6 +25,9 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.updatePadding
 import androidx.core.widget.addTextChangedListener
 import androidx.recyclerview.widget.LinearLayoutManager
+import androidx.recyclerview.widget.RecyclerView
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import com.example.myapplication.databinding.ActivityMainBinding
 
 class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
@@ -215,6 +219,13 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
             val insets = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
             binding.appBarLayout.updatePadding(top = insets.top)
             binding.miniPlayer.translationY = -insets.bottom.toFloat()
+            
+            // Detect keyboard visibility
+            val isKeyboardVisible = windowInsets.isVisible(WindowInsetsCompat.Type.ime())
+            if (!isKeyboardVisible && binding.etSearch.hasFocus()) {
+                binding.etSearch.clearFocus()
+            }
+
             windowInsets
         }
     }
@@ -224,9 +235,15 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         setSupportActionBar(binding.toolbar)
         supportActionBar?.title = "Music Player"
 
+        binding.toolbar.setNavigationOnClickListener {
+            shuffleAndPlay()
+        }
+
         // RecyclerView
         songAdapter = SongAdapter { song, position ->
-            musicService?.playSong(position)
+            // The adapterPosition is based on the currently displayed (possibly filtered) list.
+            // Play by song id so search/filtering doesn't break playback.
+            musicService?.playSongById(song.id)
             if (binding.fullPlayer.visibility != View.VISIBLE) {
                 togglePlayerExpansion()
             }
@@ -234,6 +251,10 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         binding.recyclerView.apply {
             layoutManager = LinearLayoutManager(this@MainActivity)
             adapter = songAdapter
+        }
+
+        binding.swipeRefreshLayout.setOnRefreshListener {
+            refreshSongs()
         }
 
         // Player Controls
@@ -250,12 +271,11 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         }
 
         binding.btnShuffle.setOnClickListener {
-            val isShuffled = musicService?.toggleShuffle() ?: false
-            binding.btnShuffle.alpha = if (isShuffled) 1.0f else 0.4f
+            toggleShuffle()
         }
 
         binding.btnRepeat.setOnClickListener {
-            val repeatMode = musicService?.cycleRepeatMode() ?: MusicService.Companion.REPEAT_NONE
+            val repeatMode = musicService?.cycleRepeatMode() ?: MusicService.REPEAT_NONE
             updateRepeatButton(repeatMode)
         }
 
@@ -298,6 +318,29 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         binding.etSearch.addTextChangedListener { text ->
             filterSongs(text.toString())
         }
+
+        binding.etSearch.setOnFocusChangeListener { v, hasFocus ->
+            binding.etSearch.isCursorVisible = hasFocus
+            if (!hasFocus) {
+                val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
+                imm.hideSoftInputFromWindow(v.windowToken, 0)
+            }
+        }
+
+        binding.etSearch.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                v.clearFocus()
+                true
+            } else false
+        }
+
+        binding.recyclerView.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrollStateChanged(recyclerView: RecyclerView, newState: Int) {
+                if (newState != RecyclerView.SCROLL_STATE_IDLE) {
+                    binding.etSearch.clearFocus()
+                }
+            }
+        })
     }
 
     private fun showSleepTimerDialog() {
@@ -394,14 +437,32 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     }
 
     private fun loadSongs() {
-        allSongs = SongLoader.loadSongsFromDevice(this)
-        
-        // Only set songs if the service doesn't have them yet or we aren't playing
-        if (musicService?.getCurrentSong() == null) {
-            musicService?.setSongs(allSongs)
-        }
-        
-        songAdapter.submitList(allSongs)
+        val songs = SongLoader.loadSongsFromDevice(this)
+        applySongs(songs)
+    }
+
+    private fun refreshSongs() {
+        binding.swipeRefreshLayout.isRefreshing = true
+
+        Thread {
+            val songs = SongLoader.loadSongsFromDevice(this)
+            runOnUiThread {
+                applySongs(songs)
+                updateUIFromService()
+                binding.swipeRefreshLayout.isRefreshing = false
+            }
+        }.start()
+    }
+
+    private fun applySongs(songs: List<Song>) {
+        allSongs = songs
+
+        // Keep the service's notion of the current song, but refresh its playlist list.
+        musicService?.setSongsPreservingCurrent(songs)
+
+        // Keep search filtering consistent after refresh.
+        val query = binding.etSearch.text?.toString().orEmpty()
+        filterSongs(query)
 
         if (allSongs.isEmpty()) {
             binding.tvEmpty.visibility = View.VISIBLE
@@ -412,28 +473,51 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         }
     }
 
-    private fun updateUIFromService() {
+    private fun shuffleAndPlay() {
+        if (allSongs.isEmpty()) return
         musicService?.let { service ->
-            val currentSong = service.getCurrentSong()
-            if (currentSong != null) {
-                // Determine position in the original list for the adapter highlight
-                val position = allSongs.indexOfFirst { it.id == currentSong.id }
-                updateSongUI(currentSong, if (position != -1) position else 0)
-                onPlaybackStateChanged(service.isPlaying())
-                updateRepeatButton(service.getRepeatMode())
-                binding.btnShuffle.alpha = if (service.isShuffled()) 1.0f else 0.4f
+            if (!service.isShuffled()) {
+                service.toggleShuffle()
+            }
+            val randomIndex = allSongs.indices.random()
+            service.playSong(randomIndex)
+            if (binding.fullPlayer.visibility != View.VISIBLE) {
+                togglePlayerExpansion()
             }
         }
     }
 
-    private fun updateSongUI(song: Song, position: Int) {
+    private fun toggleShuffle() {
+        val isShuffled = musicService?.toggleShuffle() ?: false
+        val alpha = if (isShuffled) 1.0f else inactiveControlAlpha()
+        binding.btnShuffle.alpha = alpha
+    }
+
+    private fun updateUIFromService() {
+        musicService?.let { service ->
+            val currentSong = service.getCurrentSong()
+            if (currentSong != null) {
+                updateSongUI(currentSong)
+                onPlaybackStateChanged(service.isPlaying())
+                updateRepeatButton(service.getRepeatMode())
+                val alpha = if (service.isShuffled()) 1.0f else inactiveControlAlpha()
+                binding.btnShuffle.alpha = alpha
+            }
+        }
+    }
+
+    private fun updateSongUI(song: Song) {
         binding.tvSongTitleMini.text = song.title
         binding.tvArtistNameMini.text = song.artist
         binding.tvFullTitle.text = song.title
         binding.tvFullArtist.text = song.artist
         binding.seekBar.max = song.duration.toInt()
         binding.tvTotalTime.text = formatDuration(song.duration)
-        songAdapter.setCurrentSong(position)
+
+        // Match the highlighted row with the adapter's currently displayed list
+        // (e.g. after search filtering).
+        val displayedPosition = songAdapter.currentList.indexOfFirst { it.id == song.id }
+        if (displayedPosition != -1) songAdapter.setCurrentSong(displayedPosition)
 
         // Load album art
         song.albumArtUri?.let { uri ->
@@ -448,7 +532,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     // MusicService Callbacks
     override fun onSongChanged(song: Song, position: Int) {
         runOnUiThread {
-            updateSongUI(song, position)
+            updateSongUI(song)
         }
     }
 
@@ -471,19 +555,21 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     }
 
     private fun updateRepeatButton(mode: Int) {
+        val inactiveAlpha = inactiveControlAlpha()
         val (icon, alpha) = when (mode) {
-            MusicService.REPEAT_NONE -> Pair(R.drawable.ic_repeat, 0.4f)
+            MusicService.REPEAT_NONE -> Pair(R.drawable.ic_repeat, inactiveAlpha)
             MusicService.REPEAT_ONE -> Pair(R.drawable.ic_repeat_one, 1.0f)
-            else -> Pair(R.drawable.ic_repeat, 0.4f)
+            else -> Pair(R.drawable.ic_repeat, inactiveAlpha)
         }
         
         binding.btnRepeat.setImageResource(icon)
         binding.btnRepeat.alpha = alpha
-        
-        // Use theme attribute for tinting
-        val typedValue = android.util.TypedValue()
-        theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true)
-        binding.btnRepeat.imageTintList = android.content.res.ColorStateList.valueOf(typedValue.data)
+        binding.btnRepeat.imageTintList = ContextCompat.getColorStateList(this, R.color.player_control_icon)
+    }
+
+    private fun inactiveControlAlpha(): Float {
+        val nightModeFlags = resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK
+        return if (nightModeFlags == Configuration.UI_MODE_NIGHT_NO) 0.7f else 0.4f
     }
 
     private fun formatDuration(ms: Long): String {

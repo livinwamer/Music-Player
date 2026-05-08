@@ -25,6 +25,12 @@
     <color name="player_background">#141218</color>
     <color name="card_background">#2B2930</color>
     <color name="playing_highlight">#381E72</color>
+    <color name="player_control_icon">#FFFFFF</color>
+    <color name="seekbar_track_bg">#33FFFFFF</color>
+    <color name="seekbar_progress">#FFFFFF</color>
+    <color name="seekbar_thumb">#FFFFFF</color>
+    <color name="full_player_play_button_bg">#FFFFFF</color>
+    <color name="full_player_play_button_icon">#000000</color>
 
     <!-- Legacy compatibility -->
     <color name="colorPrimary">#D0BCFF</color>

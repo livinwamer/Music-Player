@@ -15,10 +15,14 @@ class SongAdapter(
     private var currentPlayingPosition = -1
 
     fun setCurrentSong(position: Int) {
+        if (position == currentPlayingPosition) return
+
         val oldPosition = currentPlayingPosition
         currentPlayingPosition = position
-        notifyItemChanged(oldPosition)
-        notifyItemChanged(currentPlayingPosition)
+
+        // Guard against invalid RecyclerView indices.
+        if (oldPosition >= 0) notifyItemChanged(oldPosition)
+        if (currentPlayingPosition >= 0) notifyItemChanged(currentPlayingPosition)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): SongViewHolder {
