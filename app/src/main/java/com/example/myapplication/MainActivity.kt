@@ -479,8 +479,17 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
             if (!service.isShuffled()) {
                 service.toggleShuffle()
             }
-            val randomIndex = allSongs.indices.random()
+            updateShuffleButton(true)
+            
+            // Pick a random song that is not the current one, if possible
+            val currentSong = service.getCurrentSong()
+            val availableIndices = allSongs.indices.filter { 
+                allSongs[it].id != currentSong?.id 
+            }.ifEmpty { allSongs.indices.toList() }
+            
+            val randomIndex = availableIndices.random()
             service.playSong(randomIndex)
+            
             if (binding.fullPlayer.visibility != View.VISIBLE) {
                 togglePlayerExpansion()
             }
@@ -489,6 +498,10 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
 
     private fun toggleShuffle() {
         val isShuffled = musicService?.toggleShuffle() ?: false
+        updateShuffleButton(isShuffled)
+    }
+
+    private fun updateShuffleButton(isShuffled: Boolean) {
         val alpha = if (isShuffled) 1.0f else inactiveControlAlpha()
         binding.btnShuffle.alpha = alpha
     }
@@ -500,8 +513,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
                 updateSongUI(currentSong)
                 onPlaybackStateChanged(service.isPlaying())
                 updateRepeatButton(service.getRepeatMode())
-                val alpha = if (service.isShuffled()) 1.0f else inactiveControlAlpha()
-                binding.btnShuffle.alpha = alpha
+                updateShuffleButton(service.isShuffled())
             }
         }
     }
@@ -558,6 +570,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         val inactiveAlpha = inactiveControlAlpha()
         val (icon, alpha) = when (mode) {
             MusicService.REPEAT_NONE -> Pair(R.drawable.ic_repeat, inactiveAlpha)
+            MusicService.REPEAT_ALL -> Pair(R.drawable.ic_repeat, 1.0f)
             MusicService.REPEAT_ONE -> Pair(R.drawable.ic_repeat_one, 1.0f)
             else -> Pair(R.drawable.ic_repeat, inactiveAlpha)
         }

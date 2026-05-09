@@ -148,9 +148,12 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     fun setSongs(songs: List<Song>) {
+        val songsChanged = this.songs.size != songs.size || this.songs != songs
         this.songs = songs
-        shuffledIndices = songs.indices.toMutableList()
-        shuffledIndices.shuffle()
+        if (songsChanged || shuffledIndices.size != songs.size) {
+            shuffledIndices = songs.indices.toMutableList()
+            shuffledIndices.shuffle()
+        }
     }
 
     fun setSongsPreservingCurrent(newSongs: List<Song>) {
@@ -265,7 +268,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     fun cycleRepeatMode(): Int {
-        repeatMode = if (repeatMode == REPEAT_NONE) REPEAT_ONE else REPEAT_NONE
+        repeatMode = (repeatMode + 1) % 3
         return repeatMode
     }
 
@@ -318,7 +321,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         return when {
             isShuffled -> {
                 val currentShuffledPos = shuffledIndices.indexOf(currentIndex)
-                val prevPos = if (currentShuffledPos == 0) shuffledIndices.size - 1
+                val prevPos = if (currentShuffledPos <= 0) shuffledIndices.size - 1
                              else currentShuffledPos - 1
                 shuffledIndices[prevPos]
             }
@@ -384,12 +387,21 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
             REPEAT_ONE -> playSong(currentIndex)
             REPEAT_ALL -> playNext()
             REPEAT_NONE -> {
-                val next = getNextIndex()
-                if (next > currentIndex || isShuffled) {
-                    playNext()
+                if (isShuffled) {
+                    val currentShuffledPos = shuffledIndices.indexOf(currentIndex)
+                    if (currentShuffledPos != -1 && currentShuffledPos < shuffledIndices.size - 1) {
+                        playNext()
+                    } else {
+                        // End of shuffled playlist
+                        callback?.onPlaybackStateChanged(false)
+                    }
                 } else {
-                    // End of playlist
-                    callback?.onPlaybackStateChanged(false)
+                    if (currentIndex < songs.size - 1) {
+                        playNext()
+                    } else {
+                        // End of sequential playlist
+                        callback?.onPlaybackStateChanged(false)
+                    }
                 }
             }
         }
