@@ -268,7 +268,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     fun cycleRepeatMode(): Int {
-        repeatMode = (repeatMode + 1) % 3
+        repeatMode = if (repeatMode == REPEAT_NONE) REPEAT_ONE else REPEAT_NONE
         return repeatMode
     }
 

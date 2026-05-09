@@ -570,7 +570,6 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         val inactiveAlpha = inactiveControlAlpha()
         val (icon, alpha) = when (mode) {
             MusicService.REPEAT_NONE -> Pair(R.drawable.ic_repeat, inactiveAlpha)
-            MusicService.REPEAT_ALL -> Pair(R.drawable.ic_repeat, 1.0f)
             MusicService.REPEAT_ONE -> Pair(R.drawable.ic_repeat_one, 1.0f)
             else -> Pair(R.drawable.ic_repeat, inactiveAlpha)
         }
