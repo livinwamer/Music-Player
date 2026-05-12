@@ -4,8 +4,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
@@ -24,6 +26,7 @@ import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
+import androidx.media.session.MediaButtonReceiver
 import android.util.LruCache
 
 class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
@@ -70,6 +73,14 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
     private val albumArtCache = LruCache<String, Bitmap>(10)
 
+    private val becomingNoisyReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            if (intent?.action == AudioManager.ACTION_AUDIO_BECOMING_NOISY) {
+                if (isPlaying()) togglePlayPause()
+            }
+        }
+    }
+
     inner class MusicBinder : Binder() {
         fun getService(): MusicService = this@MusicService
     }
@@ -82,13 +93,23 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         setupMediaSession()
         createNotificationChannel()
         startProgressUpdater()
+        
+        registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
     }
 
     private fun setupMediaSession() {
+        val mediaButtonIntent = Intent(Intent.ACTION_MEDIA_BUTTON, null, this, MediaButtonReceiver::class.java)
+        val mediaButtonPendingIntent = PendingIntent.getBroadcast(this, 0, mediaButtonIntent, PendingIntent.FLAG_IMMUTABLE)
+
         mediaSession = MediaSessionCompat(this, "MusicService").apply {
+            setMediaButtonReceiver(mediaButtonPendingIntent)
             setCallback(object : MediaSessionCompat.Callback() {
-                override fun onPlay() = togglePlayPause()
-                override fun onPause() = togglePlayPause()
+                override fun onPlay() {
+                    if (!isPlaying()) togglePlayPause()
+                }
+                override fun onPause() {
+                    if (isPlaying()) togglePlayPause()
+                }
                 override fun onSkipToNext() = playNext()
                 override fun onSkipToPrevious() = playPrevious()
                 override fun onSeekTo(pos: Long) = seekTo(pos.toInt())
@@ -113,10 +134,16 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     private fun updatePlaybackState() {
-        val state = if (isPlaying()) PlaybackStateCompat.STATE_PLAYING else PlaybackStateCompat.STATE_PAUSED
+        val state = when {
+            isPlaying() -> PlaybackStateCompat.STATE_PLAYING
+            mediaPlayer == null -> PlaybackStateCompat.STATE_STOPPED
+            else -> PlaybackStateCompat.STATE_PAUSED
+        }
         val playbackState = PlaybackStateCompat.Builder()
             .setState(state, getCurrentPosition().toLong(), 1.0f)
             .setActions(
+                PlaybackStateCompat.ACTION_PLAY or
+                PlaybackStateCompat.ACTION_PAUSE or
                 PlaybackStateCompat.ACTION_PLAY_PAUSE or
                 PlaybackStateCompat.ACTION_SKIP_TO_NEXT or
                 PlaybackStateCompat.ACTION_SKIP_TO_PREVIOUS or
@@ -127,6 +154,11 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == Intent.ACTION_MEDIA_BUTTON) {
+            MediaButtonReceiver.handleIntent(mediaSession, intent)
+            return START_STICKY
+        }
+
         when (intent?.action) {
             ACTION_PLAY_PAUSE -> togglePlayPause()
             ACTION_NEXT -> playNext()
@@ -335,17 +367,23 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                 if (isPlaying()) togglePlayPause()
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                mediaPlayer?.pause()
-                callback?.onPlaybackStateChanged(false)
+                if (isPlaying()) {
+                    mediaPlayer?.pause()
+                    updatePlaybackState()
+                    callback?.onPlaybackStateChanged(false)
+                }
             }
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
                 mediaPlayer?.setVolume(0.3f, 0.3f)
             }
             AudioManager.AUDIOFOCUS_GAIN -> {
                 mediaPlayer?.setVolume(1.0f, 1.0f)
-                if (!isPlaying()) {
-                    mediaPlayer?.start()
-                    callback?.onPlaybackStateChanged(true)
+                if (mediaPlayer != null && !isPlaying()) {
+                    if (requestAudioFocus()) {
+                        mediaPlayer?.start()
+                        updatePlaybackState()
+                        callback?.onPlaybackStateChanged(true)
+                    }
                 }
             }
         }
@@ -393,6 +431,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                         playNext()
                     } else {
                         // End of shuffled playlist
+                        updatePlaybackState()
                         callback?.onPlaybackStateChanged(false)
                     }
                 } else {
@@ -400,6 +439,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                         playNext()
                     } else {
                         // End of sequential playlist
+                        updatePlaybackState()
                         callback?.onPlaybackStateChanged(false)
                     }
                 }
@@ -416,6 +456,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
             it.release()
         }
         mediaPlayer = null
+        updatePlaybackState()
         callback?.onPlaybackStateChanged(false)
     }
 
@@ -547,6 +588,9 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     override fun onDestroy() {
+        try {
+            unregisterReceiver(becomingNoisyReceiver)
+        } catch (_: Exception) { }
         handler.removeCallbacks(progressRunnable)
         mediaSession?.release()
         mediaPlayer?.release()
