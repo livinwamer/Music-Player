@@ -476,19 +476,8 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     private fun shuffleAndPlay() {
         if (allSongs.isEmpty()) return
         musicService?.let { service ->
-            if (!service.isShuffled()) {
-                service.toggleShuffle()
-            }
+            service.shuffleAndPlay()
             updateShuffleButton(true)
-            
-            // Pick a random song that is not the current one, if possible
-            val currentSong = service.getCurrentSong()
-            val availableIndices = allSongs.indices.filter { 
-                allSongs[it].id != currentSong?.id 
-            }.ifEmpty { allSongs.indices.toList() }
-            
-            val randomIndex = availableIndices.random()
-            service.playSong(randomIndex)
             
             if (binding.fullPlayer.visibility != View.VISIBLE) {
                 togglePlayerExpansion()

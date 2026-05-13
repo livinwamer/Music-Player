@@ -180,9 +180,14 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     fun setSongs(songs: List<Song>) {
-        val songsChanged = this.songs.size != songs.size || this.songs != songs
+        val sizeChanged = this.songs.size != songs.size
+        // Only consider it a "change" for shuffling purposes if the IDs have changed
+        val idsChanged = if (!sizeChanged) {
+            this.songs.map { it.id } != songs.map { it.id }
+        } else true
+
         this.songs = songs
-        if (songsChanged || shuffledIndices.size != songs.size) {
+        if (idsChanged || shuffledIndices.size != songs.size) {
             shuffledIndices = songs.indices.toMutableList()
             shuffledIndices.shuffle()
         }
@@ -290,13 +295,22 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
     fun toggleShuffle(): Boolean {
         isShuffled = !isShuffled
-        if (isShuffled) {
+        if (isShuffled && songs.isNotEmpty()) {
             shuffledIndices = songs.indices.toMutableList()
-            shuffledIndices.remove(currentIndex)
+            val currentPos = if (currentIndex in songs.indices) currentIndex else 0
+            shuffledIndices.remove(currentPos)
             shuffledIndices.shuffle()
-            shuffledIndices.add(0, currentIndex)
+            shuffledIndices.add(0, currentPos)
         }
         return isShuffled
+    }
+
+    fun shuffleAndPlay() {
+        if (songs.isEmpty()) return
+        isShuffled = true
+        shuffledIndices = songs.indices.toMutableList()
+        shuffledIndices.shuffle()
+        playSong(shuffledIndices[0])
     }
 
     fun cycleRepeatMode(): Int {
@@ -339,11 +353,30 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     private fun getNextIndex(): Int {
+        if (songs.isEmpty()) return 0
         return when {
             isShuffled -> {
                 val currentShuffledPos = shuffledIndices.indexOf(currentIndex)
-                val nextPos = (currentShuffledPos + 1) % shuffledIndices.size
-                shuffledIndices[nextPos]
+                if (currentShuffledPos == -1 || currentShuffledPos == shuffledIndices.size - 1) {
+                    // If we reached the end of the shuffled list, reshuffle it for the next cycle
+                    // to avoid playing the exact same sequence again.
+                    if (repeatMode == REPEAT_ALL) {
+                        val lastSongIndex = currentIndex
+                        shuffledIndices.shuffle()
+                        // Avoid playing the same song immediately if it was reshuffled to the first position
+                        if (shuffledIndices.size > 1 && shuffledIndices[0] == lastSongIndex) {
+                            val temp = shuffledIndices[0]
+                            shuffledIndices[0] = shuffledIndices[1]
+                            shuffledIndices[1] = temp
+                        }
+                        shuffledIndices[0]
+                    } else {
+                        // For REPEAT_NONE, wrap around (onSongCompleted will handle stopping if needed)
+                        shuffledIndices[0]
+                    }
+                } else {
+                    shuffledIndices[currentShuffledPos + 1]
+                }
             }
             else -> (currentIndex + 1) % songs.size
         }
