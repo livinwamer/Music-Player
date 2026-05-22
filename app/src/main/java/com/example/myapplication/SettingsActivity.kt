@@ -79,7 +79,26 @@ class SettingsActivity : AppCompatActivity() {
             openEqualizer()
         }
 
+        binding.layoutMusicFolders.setOnClickListener {
+            startActivity(Intent(this, FolderSelectionActivity::class.java))
+        }
+
         bindMusicService()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        updateFoldersCount()
+    }
+
+    private fun updateFoldersCount() {
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val folders = sharedPreferences.getStringSet("music_folders", emptySet()) ?: emptySet()
+        if (folders.isEmpty()) {
+            binding.tvSelectedFoldersCount.text = getString(R.string.all_folders)
+        } else {
+            binding.tvSelectedFoldersCount.text = getString(R.string.selected_folders, folders.size)
+        }
     }
 
     private fun bindMusicService() {

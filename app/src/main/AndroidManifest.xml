@@ -25,10 +25,19 @@
 
         <activity
             android:name=".MainActivity"
+            android:launchMode="singleTop"
             android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="audio/*" />
             </intent-filter>
         </activity>
 
@@ -36,6 +45,11 @@
             android:name=".SettingsActivity"
             android:exported="false"
             android:label="Settings" />
+
+        <activity
+            android:name=".FolderSelectionActivity"
+            android:exported="false"
+            android:label="Music Folders" />
 
         <service
             android:name=".MusicService"

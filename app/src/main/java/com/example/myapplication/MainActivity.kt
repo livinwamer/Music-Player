@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
             isBound = true
             loadSongs()
             updateUIFromService()
+            handleIntent(intent)
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
@@ -60,10 +61,12 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     }
 
     private var currentThemeMode: Int = -1
+    private var currentFolders: Set<String> = emptySet()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
         currentThemeMode = sharedPreferences.getInt("theme_mode", 1) // Default to Dark
+        currentFolders = sharedPreferences.getStringSet("music_folders", emptySet()) ?: emptySet()
         
         when (currentThemeMode) {
             0 -> {
@@ -97,8 +100,33 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
         super.onRestart()
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
         val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        val folders = sharedPreferences.getStringSet("music_folders", emptySet()) ?: emptySet()
+        
         if (themeMode != currentThemeMode) {
             recreate()
+        } else if (folders != currentFolders) {
+            currentFolders = folders
+            refreshSongs()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIntent(intent)
+    }
+
+    private fun handleIntent(intent: Intent?) {
+        intent?.let {
+            if (it.action == Intent.ACTION_VIEW) {
+                val uri = it.data
+                uri?.let { musicUri ->
+                    musicService?.playFromUri(musicUri)
+                    if (binding.fullPlayer.visibility != View.VISIBLE) {
+                        togglePlayerExpansion()
+                    }
+                }
+            }
         }
     }
 
@@ -522,8 +550,18 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
 
         // Load album art
         song.albumArtUri?.let { uri ->
-            binding.ivAlbumArtMini.setImageURI(uri)
-            binding.ivAlbumArtFull.setImageURI(uri)
+            Thread {
+                val bitmap = SongLoader.getAlbumArt(this, uri)
+                runOnUiThread {
+                    if (bitmap != null) {
+                        binding.ivAlbumArtMini.setImageBitmap(bitmap)
+                        binding.ivAlbumArtFull.setImageBitmap(bitmap)
+                    } else {
+                        binding.ivAlbumArtMini.setImageResource(android.R.drawable.ic_media_play)
+                        binding.ivAlbumArtFull.setImageResource(android.R.drawable.ic_media_play)
+                    }
+                }
+            }.start()
         } ?: run {
             binding.ivAlbumArtMini.setImageResource(android.R.drawable.ic_media_play)
             binding.ivAlbumArtFull.setImageResource(android.R.drawable.ic_media_play)

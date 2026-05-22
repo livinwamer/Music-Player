@@ -14,7 +14,6 @@ import android.media.AudioManager
 import android.media.MediaPlayer
 import android.media.audiofx.AudioEffect
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Binder
 import android.os.Build
@@ -24,10 +23,14 @@ import android.os.Looper
 import android.support.v4.media.MediaMetadataCompat
 import android.support.v4.media.session.MediaSessionCompat
 import android.support.v4.media.session.PlaybackStateCompat
+import androidx.core.content.edit
 import androidx.core.app.NotificationCompat
 import androidx.media.app.NotificationCompat.MediaStyle
 import androidx.media.session.MediaButtonReceiver
+import android.media.MediaMetadataRetriever
 import android.util.LruCache
+import android.provider.MediaStore
+import android.content.ContentUris
 
 class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
@@ -90,11 +93,32 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     override fun onCreate() {
         super.onCreate()
         audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        
+        // Load shuffle state
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        isShuffled = sharedPreferences.getBoolean("shuffle_state", false)
+        
         setupMediaSession()
         createNotificationChannel()
         startProgressUpdater()
         
         registerReceiver(becomingNoisyReceiver, IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
+    }
+
+    private fun saveShuffleState() {
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        sharedPreferences.edit {
+            putBoolean("shuffle_state", isShuffled)
+        }
+    }
+
+    private fun saveLastPlayedState() {
+        val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val song = songs.getOrNull(currentIndex)
+        sharedPreferences.edit {
+            putLong("last_song_id", song?.id ?: -1L)
+            putInt("last_position", mediaPlayer?.currentPosition ?: 0)
+        }
     }
 
     private fun setupMediaSession() {
@@ -195,17 +219,54 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
     fun setSongsPreservingCurrent(newSongs: List<Song>) {
         val currentSongId = songs.getOrNull(currentIndex)?.id
+        val wasPlaying = isPlaying()
+        
         setSongs(newSongs)
 
         val newIndex = currentSongId?.let { id ->
             newSongs.indexOfFirst { it.id == id }
         }
 
-        currentIndex = if (newIndex != null && newIndex != -1) {
-            newIndex
+        if (newIndex != null && newIndex != -1) {
+            currentIndex = newIndex
+        } else if (!wasPlaying) {
+            // Try to restore from preferences if nothing was playing
+            val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
+            val lastId = sharedPreferences.getLong("last_song_id", -1L)
+            val restoredIndex = newSongs.indexOfFirst { it.id == lastId }
+            if (restoredIndex != -1) {
+                currentIndex = restoredIndex
+                prepareLastSong(sharedPreferences.getInt("last_position", 0))
+            } else {
+                currentIndex = 0
+            }
         } else {
-            0
+            currentIndex = 0
         }
+    }
+
+    private fun prepareLastSong(position: Int) {
+        if (songs.isEmpty() || currentIndex !in songs.indices) return
+        val song = songs[currentIndex]
+        
+        mediaPlayer?.release()
+        mediaPlayer = MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            setDataSource(applicationContext, Uri.parse(song.path))
+            prepare()
+            seekTo(position)
+        }
+        
+        updateMediaSessionMetadata(song)
+        updatePlaybackState()
+        callback?.onSongChanged(song, currentIndex)
+        callback?.onPlaybackStateChanged(false)
+        showNotification(song)
     }
 
     fun playSongById(songId: Long) {
@@ -213,6 +274,128 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         if (index != -1) {
             playSong(index)
         }
+    }
+
+    fun playFromUri(uri: Uri) {
+        // Try to find the song in the current list first
+        val index = songs.indexOfFirst { it.path == uri.toString() || it.path == uri.path }
+        if (index != -1) {
+            playSong(index)
+            return
+        }
+
+        // Try to find it in MediaStore to get full metadata and album art
+        var foundSong: Song? = null
+        val projection = arrayOf(
+            MediaStore.Audio.Media._ID,
+            MediaStore.Audio.Media.TITLE,
+            MediaStore.Audio.Media.ARTIST,
+            MediaStore.Audio.Media.ALBUM,
+            MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.DATA,
+            MediaStore.Audio.Media.ALBUM_ID
+        )
+
+        // Query by path or ID if possible
+        val selection = "${MediaStore.Audio.Media.DATA} = ? OR ${MediaStore.Audio.Media._ID} = ?"
+        val selectionArgs = arrayOf(uri.path ?: "", uri.lastPathSegment ?: "")
+
+        contentResolver.query(
+            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+            projection,
+            selection,
+            selectionArgs,
+            null
+        )?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val id = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID))
+                val albumId = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID))
+                val albumArtUri = ContentUris.withAppendedId(
+                    Uri.parse("content://media/external/audio/albumart"),
+                    albumId
+                )
+
+                foundSong = Song(
+                    id = id,
+                    title = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)) ?: "Unknown",
+                    artist = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)) ?: "Unknown Artist",
+                    album = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)) ?: "Unknown Album",
+                    duration = cursor.getLong(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)),
+                    path = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)) ?: "",
+                    albumArtUri = albumArtUri
+                )
+            }
+        }
+
+        if (foundSong != null) {
+            // Check if this song is already in our loaded list but with different path format
+            val existingIndex = songs.indexOfFirst { it.id == foundSong?.id }
+            if (existingIndex != -1) {
+                playSong(existingIndex)
+                return
+            }
+        }
+
+        if (!requestAudioFocus()) return
+
+        mediaPlayer?.release()
+        mediaPlayer = MediaPlayer().apply {
+            setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .build()
+            )
+            setDataSource(applicationContext, uri)
+            prepare()
+            
+            val intent = Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            intent.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+            intent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
+            sendBroadcast(intent)
+            
+            start()
+            setOnCompletionListener { onSongCompleted() }
+        }
+
+        val finalSong = foundSong ?: run {
+            // Fallback to MediaMetadataRetriever if not in MediaStore
+            val retriever = MediaMetadataRetriever()
+            try {
+                retriever.setDataSource(this, uri)
+                val title = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                val artist = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                val album = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
+                
+                Song(
+                    id = -1,
+                    title = title ?: uri.lastPathSegment ?: "External Audio",
+                    artist = artist ?: "Unknown Artist",
+                    album = album ?: "Unknown Album",
+                    duration = mediaPlayer?.duration?.toLong() ?: 0L,
+                    path = uri.toString(),
+                    albumArtUri = uri // Set the song URI as albumArtUri to extract embedded art
+                )
+            } catch (_: Exception) {
+                Song(
+                    id = -1,
+                    title = uri.lastPathSegment ?: "External Audio",
+                    artist = "Unknown Artist",
+                    album = "Unknown Album",
+                    duration = mediaPlayer?.duration?.toLong() ?: 0L,
+                    path = uri.toString(),
+                    albumArtUri = uri
+                )
+            } finally {
+                retriever.release()
+            }
+        }
+
+        updateMediaSessionMetadata(finalSong)
+        updatePlaybackState()
+        callback?.onSongChanged(finalSong, -1)
+        callback?.onPlaybackStateChanged(true)
+        showNotification(finalSong)
     }
 
     fun playSong(index: Int) {
@@ -233,17 +416,18 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
             )
             setDataSource(applicationContext, Uri.parse(song.path))
             prepare()
-            
+
             // Notify system about the new audio session for the equalizer
             val intent = Intent(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
             intent.putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
             intent.putExtra(AudioEffect.EXTRA_PACKAGE_NAME, packageName)
             sendBroadcast(intent)
-            
+
             start()
             setOnCompletionListener { onSongCompleted() }
         }
 
+        saveLastPlayedState()
         updateMediaSessionMetadata(song)
         updatePlaybackState()
         callback?.onSongChanged(song, currentIndex)
@@ -259,6 +443,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         }
         if (player.isPlaying) {
             player.pause()
+            saveLastPlayedState()
             updatePlaybackState()
             callback?.onPlaybackStateChanged(false)
             abandonAudioFocus()
@@ -295,6 +480,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
 
     fun toggleShuffle(): Boolean {
         isShuffled = !isShuffled
+        saveShuffleState()
         if (isShuffled && songs.isNotEmpty()) {
             shuffledIndices = songs.indices.toMutableList()
             val currentPos = if (currentIndex in songs.indices) currentIndex else 0
@@ -308,6 +494,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     fun shuffleAndPlay() {
         if (songs.isEmpty()) return
         isShuffled = true
+        saveShuffleState()
         shuffledIndices = songs.indices.toMutableList()
         shuffledIndices.shuffle()
         playSong(shuffledIndices[0])
@@ -494,10 +681,19 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
     }
 
     private val progressRunnable = object : Runnable {
+        private var lastSaveTime = 0L
+
         override fun run() {
             mediaPlayer?.let { player ->
                 if (player.isPlaying) {
                     callback?.onProgressUpdate(player.currentPosition)
+                    
+                    // Save position every 5 seconds
+                    val currentTime = System.currentTimeMillis()
+                    if (currentTime - lastSaveTime > 5000) {
+                        saveLastPlayedState()
+                        lastSaveTime = currentTime
+                    }
                 }
             }
             handler.postDelayed(this, 500)
@@ -577,50 +773,15 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
         val key = uri.toString()
         albumArtCache.get(key)?.let { return it }
 
-        return try {
-            val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-
-            // First decode pass: get image dimensions only.
-            contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, options)
-            }
-
-            val sampleSize = calculateInSampleSize(options, reqWidth, reqHeight)
-            val decodeOptions = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize
-                inJustDecodeBounds = false
-            }
-
-            val bitmap = contentResolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOptions)
-            }
-
-            bitmap?.let { albumArtCache.put(key, it) }
-            bitmap
-        } catch (_: Exception) {
-            null
+        val bitmap = SongLoader.getAlbumArt(this, uri, reqWidth, reqHeight)
+        if (bitmap != null) {
+            albumArtCache.put(key, bitmap)
         }
-    }
-
-    private fun calculateInSampleSize(
-        options: BitmapFactory.Options,
-        reqWidth: Int,
-        reqHeight: Int
-    ): Int {
-        val outWidth = options.outWidth
-        val outHeight = options.outHeight
-        if (outWidth <= 0 || outHeight <= 0) return 1
-
-        var inSampleSize = 1
-        while ((outHeight / (inSampleSize * 2)) >= reqHeight &&
-            (outWidth / (inSampleSize * 2)) >= reqWidth
-        ) {
-            inSampleSize *= 2
-        }
-        return inSampleSize
+        return bitmap
     }
 
     override fun onDestroy() {
+        saveLastPlayedState()
         try {
             unregisterReceiver(becomingNoisyReceiver)
         } catch (_: Exception) { }

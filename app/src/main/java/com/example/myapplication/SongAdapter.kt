@@ -45,12 +45,16 @@ class SongAdapter(
             binding.tvDuration.text = formatDuration(song.duration)
 
             // Load album art
-            try {
-                song.albumArtUri?.let {
-                    binding.ivAlbumArt.setImageURI(it)
-                } ?: binding.ivAlbumArt.setImageResource(android.R.drawable.ic_menu_gallery)
-            } catch (e: Exception) {
-                binding.ivAlbumArt.setImageResource(android.R.drawable.ic_menu_gallery)
+            binding.ivAlbumArt.setImageResource(android.R.drawable.ic_menu_gallery)
+            song.albumArtUri?.let { uri ->
+                Thread {
+                    val bitmap = SongLoader.getAlbumArt(binding.root.context, uri)
+                    if (bitmap != null) {
+                        binding.root.post {
+                            binding.ivAlbumArt.setImageBitmap(bitmap)
+                        }
+                    }
+                }.start()
             }
 
             // Highlight currently playing song
