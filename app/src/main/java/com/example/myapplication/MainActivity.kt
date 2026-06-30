@@ -65,7 +65,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        currentThemeMode = sharedPreferences.getInt("theme_mode", 1) // Default to Dark
+        currentThemeMode = sharedPreferences.getInt("theme_mode", 0) // Default to White
         currentFolders = sharedPreferences.getStringSet("music_folders", emptySet()) ?: emptySet()
         
         when (currentThemeMode) {
@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     override fun onRestart() {
         super.onRestart()
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        val themeMode = sharedPreferences.getInt("theme_mode", 0)
         val folders = sharedPreferences.getStringSet("music_folders", emptySet()) ?: emptySet()
         
         if (themeMode != currentThemeMode) {
@@ -425,6 +425,23 @@ class MainActivity : AppCompatActivity(), MusicService.MusicCallback {
     }
 
     private fun togglePlayerExpansion() {
+        val root = binding.root as android.view.ViewGroup
+        val isExpanding = binding.fullPlayer.visibility != View.VISIBLE
+        
+        val transition = androidx.transition.TransitionSet().apply {
+            addTransition(androidx.transition.Slide(android.view.Gravity.BOTTOM).apply {
+                duration = 250L
+                addTarget(binding.fullPlayer)
+            })
+            addTransition(androidx.transition.Fade().apply {
+                duration = 200L
+                addTarget(binding.miniPlayer)
+            })
+            ordering = androidx.transition.TransitionSet.ORDERING_TOGETHER
+        }
+        
+        androidx.transition.TransitionManager.beginDelayedTransition(root, transition)
+
         if (binding.fullPlayer.visibility == View.VISIBLE) {
             binding.fullPlayer.visibility = View.GONE
             binding.miniPlayer.visibility = View.VISIBLE

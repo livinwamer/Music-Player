@@ -37,7 +37,7 @@ class SettingsActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        val themeMode = sharedPreferences.getInt("theme_mode", 0)
         
         when (themeMode) {
             0 -> {
@@ -151,7 +151,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun showThemeDialog(sharedPreferences: android.content.SharedPreferences) {
         val options = arrayOf("White Mode", "Dark Mode", "Amoled Mode")
-        val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        val themeMode = sharedPreferences.getInt("theme_mode", 0)
 
         MaterialAlertDialogBuilder(this)
             .setTitle("Theme")

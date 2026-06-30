@@ -696,7 +696,7 @@ class MusicService : Service(), AudioManager.OnAudioFocusChangeListener {
                     }
                 }
             }
-            handler.postDelayed(this, 500)
+            handler.postDelayed(this, 100)
         }
     }
 

@@ -51,7 +51,9 @@ class SongAdapter(
                     val bitmap = SongLoader.getAlbumArt(binding.root.context, uri)
                     if (bitmap != null) {
                         binding.root.post {
+                            binding.ivAlbumArt.alpha = 0f
                             binding.ivAlbumArt.setImageBitmap(bitmap)
+                            binding.ivAlbumArt.animate().alpha(1f).setDuration(150).start()
                         }
                     }
                 }.start()
@@ -80,6 +82,18 @@ class SongAdapter(
             }
 
             binding.root.setOnClickListener {
+                it.animate()
+                    .scaleX(0.96f)
+                    .scaleY(0.96f)
+                    .setDuration(60)
+                    .withEndAction {
+                        it.animate()
+                            .scaleX(1.0f)
+                            .scaleY(1.0f)
+                            .setDuration(60)
+                            .start()
+                    }
+                    .start()
                 onSongClick(song, adapterPosition)
             }
         }

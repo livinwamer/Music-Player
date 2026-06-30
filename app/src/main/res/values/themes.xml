@@ -12,6 +12,15 @@
         <item name="android:windowBackground">@color/background</item>
         <item name="android:statusBarColor">@color/background</item>
         <item name="android:navigationBarColor">@color/background</item>
+
+        <item name="android:windowAnimationStyle">@style/WindowAnimations</item>
+    </style>
+
+    <style name="WindowAnimations">
+        <item name="android:activityOpenEnterAnimation">@anim/slide_in_right</item>
+        <item name="android:activityOpenExitAnimation">@anim/slide_out_left</item>
+        <item name="android:activityCloseEnterAnimation">@anim/slide_in_left</item>
+        <item name="android:activityCloseExitAnimation">@anim/slide_out_right</item>
     </style>
 
     <style name="RoundedImageView" parent="">
@@ -35,5 +44,7 @@
         <item name="elevationOverlayEnabled">false</item>
         <!-- Disable automatic color lift on scroll for AppBarLayout -->
         <item name="colorPrimarySurface">@color/amoled_background</item>
+
+        <item name="android:windowAnimationStyle">@style/WindowAnimations</item>
     </style>
 </resources>

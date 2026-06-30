@@ -42,7 +42,7 @@ class FolderSelectionActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val sharedPreferences = getSharedPreferences("settings", Context.MODE_PRIVATE)
-        val themeMode = sharedPreferences.getInt("theme_mode", 1)
+        val themeMode = sharedPreferences.getInt("theme_mode", 0)
         
         when (themeMode) {
             0 -> {
